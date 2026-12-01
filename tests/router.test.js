@@ -8,13 +8,20 @@ globalThis.fetch = async url => { calls.push(url); return reply(bar()); };
 const { default: worker } = await import('../worker.js');
 const request = path => worker.fetch(new Request(`https://example.test${path}`));
 
-test('Worker serves all existing pages and extracted assets with correct content types', async () => {
-  for (const path of ['/', '/terms.html', '/privacy.html', '/what-is-adr-gap/']) {
+test('Worker serves all existing and new pages and extracted assets with correct content types', async () => {
+  for (const path of ['/', '/sk-hynix-adr/', '/adr-calculator/', '/korean-adr-list/', '/what-is-adr-gap/', '/terms.html', '/privacy.html']) {
     const response = await request(path);
     assert.equal(response.status, 200, path);
     assert.match(response.headers.get('content-type'), /text\/html/);
   }
-  for (const [path, type] of [['/robots.txt', 'text/plain'], ['/sitemap.xml', 'application/xml'], ['/assets/app.js', 'application/javascript'], ['/assets/model.js', 'application/javascript'], ['/assets/styles.css', 'text/css']]) {
+  for (const [path, type] of [
+    ['/robots.txt', 'text/plain'],
+    ['/sitemap.xml', 'application/xml'],
+    ['/assets/app.js', 'application/javascript'],
+    ['/assets/model.js', 'application/javascript'],
+    ['/assets/calculator.js', 'application/javascript'],
+    ['/assets/styles.css', 'text/css']
+  ]) {
     const response = await request(path);
     assert.equal(response.status, 200, path);
     assert.ok(response.headers.get('content-type').startsWith(type));

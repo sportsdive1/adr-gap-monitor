@@ -20,10 +20,13 @@ test('Initial HTML contains all company metadata without scripts, Yahoo calls or
   assert.equal((html.match(/data-role="summary-adr">—</g) || []).length, companies.length);
   for (const company of companies) {
     assert.ok(html.includes('data-company-id="' + company.id + '"'));
-    for (const field of ['name', 'krCode', 'usTicker', 'ratioLabel']) assert.ok(html.includes(company[field]), company.id + '/' + field);
+    for (const field of ['name', 'krCode', 'usTicker', 'ratioLabel', 'ratioSource', 'ratioVerifiedAt']) {
+      assert.ok(html.includes(company[field]), company.id + '/' + field);
+    }
   }
   assert.match(html, /id="companyCount">9개 기업/);
-  assert.doesNotMatch(html, /companyTemplate|COMPANY_CARDS|\{\{(?:id|name|companyCount)\}\}/);
+  assert.ok(html.includes('신한지주') && html.includes('포스코홀딩스'));
+  assert.doesNotMatch(html, /companyTemplate|COMPANY_CARDS|SITE_NAV|SITE_FOOTER|COVERAGE_NAMES|ASSET_VERSION|\{\{(?:id|name|companyCount)\}\}/);
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, 'Unique element IDs');
   const crawler = await request('https://adrgap.com/', { 'user-agent': 'Googlebot' });
@@ -31,16 +34,43 @@ test('Initial HTML contains all company metadata without scripts, Yahoo calls or
   assert.equal(calls, 0);
 });
 
-test('Public pages reference a crawlable favicon and home/guide share a real social image', async () => {
-  for (const path of ['/', '/what-is-adr-gap/', '/terms.html', '/privacy.html']) {
+test('Public pages reference canonical HTTPS URLs, crawlable favicon and shared social metadata', async () => {
+  const allRoutes = ['/', '/sk-hynix-adr/', '/adr-calculator/', '/korean-adr-list/', '/what-is-adr-gap/', '/terms.html', '/privacy.html'];
+  for (const path of allRoutes) {
     const html = await (await request('https://adrgap.com' + path)).text();
-    assert.match(html, /rel="icon" type="image\/png" sizes="96x96" href="\/assets\/favicon.png"/);
-    if (path === '/' || path === '/what-is-adr-gap/') {
-      assert.match(html, /property="og:image" content="https:\/\/adrgap.com\/assets\/social-preview.png"/);
-      assert.match(html, /name="twitter:card" content="summary_large_image"/);
+    assert.match(html, /rel="icon" type="image\/png" sizes="96x96" href="\/assets\/favicon\.png"/, path);
+    assert.ok(html.includes(`rel="canonical" href="https://adrgap.com${path}"`), path + ' canonical');
+    assert.doesNotMatch(html, /<!-- (SITE_NAV|SITE_FOOTER|ADR_TABLE_ROWS|CALCULATOR_OPTIONS|COMPANIES_JSON|SK_HYNIX_SOURCE|ASSET_VERSION) -->/, path);
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+    assert.equal(new Set(ids).size, ids.length, path + ' unique IDs');
+    if (!path.endsWith('.html')) {
+      assert.match(html, /property="og:image" content="https:\/\/adrgap\.com\/assets\/social-preview\.png"/, path);
+      assert.match(html, /name="twitter:card" content="summary_large_image"/, path);
+    } else {
+      assert.doesNotMatch(html, /href="index\.html"/, path + ' avoids redundant index.html link');
     }
   }
   assert.equal(calls, 0, 'Metadata requests do not query Yahoo');
+});
+
+test('New SEO pages render company directory, calculator presets and SK Hynix official source without Yahoo calls', async () => {
+  const listHtml = await (await request('https://adrgap.com/korean-adr-list/')).text();
+  for (const company of companies) {
+    assert.ok(listHtml.includes(company.name), 'list name ' + company.id);
+    assert.ok(listHtml.includes(company.usTicker), 'list ticker ' + company.id);
+    assert.ok(listHtml.includes(company.ratioSourceUrl.replace(/&/g, '&amp;')), 'list source ' + company.id);
+  }
+  assert.ok(listHtml.includes('GDR') && listHtml.includes('삼성전자'));
+
+  const skHtml = await (await request('https://adrgap.com/sk-hynix-adr/')).text();
+  assert.ok(skHtml.includes('SKHY') && skHtml.includes('000660') && skHtml.includes(companies[0].ratioSourceUrl));
+
+  const calcHtml = await (await request('https://adrgap.com/adr-calculator/')).text();
+  for (const company of companies) {
+    assert.ok(calcHtml.includes(`value="${company.id}"`), 'calc option ' + company.id);
+  }
+  assert.ok(calcHtml.includes('value="custom"'));
+  assert.equal(calls, 0);
 });
 
 test('Company metadata is escaped in text and attributes without interpreting replacement tokens', () => {
@@ -57,7 +87,15 @@ test('Permanent canonical redirects preserve query parameters and combine host, 
     ['http://adrgap.com/', 'https://adrgap.com/'],
     ['http://www.adrgap.com/index.html?utm_source=test&utm_medium=referral', 'https://adrgap.com/?utm_source=test&utm_medium=referral'],
     ['https://www.adrgap.com/what-is-adr-gap?utm_source=test', 'https://adrgap.com/what-is-adr-gap/?utm_source=test'],
+    ['https://adrgap.com/what-is-adr-gap.html', 'https://adrgap.com/what-is-adr-gap/'],
+    ['https://adrgap.com/sk-hynix-adr?ref=search', 'https://adrgap.com/sk-hynix-adr/?ref=search'],
+    ['https://adrgap.com/sk-hynix-adr.html', 'https://adrgap.com/sk-hynix-adr/'],
+    ['https://adrgap.com/adr-calculator?company=kt', 'https://adrgap.com/adr-calculator/?company=kt'],
+    ['https://adrgap.com/adr-calculator.html', 'https://adrgap.com/adr-calculator/'],
+    ['https://adrgap.com/korean-adr-list', 'https://adrgap.com/korean-adr-list/'],
+    ['https://adrgap.com/korean-adr-list.html', 'https://adrgap.com/korean-adr-list/'],
     ['https://adrgap.com/index.html', 'https://adrgap.com/'],
+    ['http://adrgap.com/terms.html', 'https://adrgap.com/terms.html'],
     ['http://adrgap.com/api/market?force=1', 'https://adrgap.com/api/market?force=1'],
     ['http://127.0.0.1:8787/what-is-adr-gap', 'http://127.0.0.1:8787/what-is-adr-gap/']
   ]) {
@@ -65,14 +103,14 @@ test('Permanent canonical redirects preserve query parameters and combine host, 
     assert.equal(response.status, 308, input);
     assert.equal(response.headers.get('location'), expected, input);
   }
-  for (const url of ['http://127.0.0.1:8787/', 'https://preview.workers.dev/', 'https://adrgap.com/what-is-adr-gap/']) {
+  for (const url of ['http://127.0.0.1:8787/', 'https://preview.workers.dev/', 'https://adrgap.com/what-is-adr-gap/', 'https://adrgap.com/sk-hynix-adr/', 'https://adrgap.com/adr-calculator/', 'https://adrgap.com/korean-adr-list/']) {
     assert.equal((await request(url)).status, 200, url);
   }
   assert.equal((await request('https://adrgap.com/missing')).status, 404);
   assert.equal(calls, 0);
 });
 
-test('Guide example agrees with the actual comparison model and sitemap changes only edited pages', async () => {
+test('Guide example agrees with the actual comparison model and sitemap lists all canonical pages', async () => {
   const timestamp = '2026-09-08T06:30:00.000Z';
   const kr = { price: 130000, currency: 'KRW', timestamp };
   const us = { price: 55, currency: 'USD', timestamp };
@@ -88,6 +126,7 @@ test('Guide example agrees with the actual comparison model and sitemap changes 
   assert.match(guide, /9\.09%/);
   assert.match(guide, /실제 종목·시세가 아닌 계산 예시/);
   const sitemap = (await (await request('https://adrgap.com/sitemap.xml')).text()).replace(/\r\n/g, '\n');
-  for (const path of ['/', '/what-is-adr-gap/']) assert.ok(sitemap.includes('<loc>https://adrgap.com' + path + '</loc>\n    <lastmod>2026-09-09</lastmod>'));
-  for (const path of ['/terms.html', '/privacy.html']) assert.ok(sitemap.includes('<loc>https://adrgap.com' + path + '</loc>\n    <lastmod>2026-07-20</lastmod>'));
+  for (const path of ['/', '/sk-hynix-adr/', '/adr-calculator/', '/korean-adr-list/', '/what-is-adr-gap/', '/terms.html', '/privacy.html']) {
+    assert.ok(sitemap.includes('<loc>https://adrgap.com' + path + '</loc>\n    <lastmod>2026-11-29</lastmod>'), path);
+  }
 });

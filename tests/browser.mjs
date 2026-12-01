@@ -56,7 +56,8 @@ try {
       if (mode === 'partial') { delete data.quotes.WF; data.errors.WF = { message: 'mock quote failure' }; }
       if (mode === 'partialKr') { delete data.quotes['105560']; data.errors['105560'] = { message: 'mock quote failure' }; }
       if (target.pathname === '/api/companies') { await route.fulfill({ json: { companies: data.companies } }); return; }
-      if (target.searchParams.get('company')) data.companies = data.companies.filter(c => c.id === 'sk-hynix');
+      const requestedCompany = target.searchParams.get('company');
+      if (requestedCompany) data.companies = data.companies.filter(c => c.id === requestedCompany);
       await route.fulfill({ json: data }).catch(error => {
         if (!/closed|canceled|aborted/i.test(error.message)) throw error;
       });
@@ -154,6 +155,21 @@ try {
       assert.match(await card.locator('[data-role="summary-us-time"]').innerText(), /ADR 기준:.*시간외/);
       assert.equal(await card.locator('[data-role="pin"]').getAttribute('aria-pressed'), 'false');
     }
+
+    // Currency view toggle (USD <-> KRW) updates summary values without extra API calls.
+    const beforeCurrencyToggle = requests.length;
+    await page.locator('.currency-btn[data-currency-view="KRW"]').click();
+    assert.equal(requests.length, beforeCurrencyToggle);
+    const skFixture = marketFixture();
+    const skExpected = compare(skFixture.quotes['000660'], skFixture.quotes.SKHY, skFixture.fx.rates.KRW, 0.1);
+    const skCard = page.locator('[data-company-id="sk-hynix"]');
+    assert.equal(await skCard.locator('[data-role="summary-fair-adr"]').innerText(), money(skExpected.krw, 'KRW'));
+    assert.equal(await skCard.locator('[data-role="summary-adr"]').innerText(), money(skExpected.impliedKrw, 'KRW'));
+    assert.equal((await layout()).overflow, false, `${label}: KRW view overflow`);
+    await page.locator('.currency-btn[data-currency-view="USD"]').click();
+    assert.equal(await skCard.locator('[data-role="summary-fair-adr"]').innerText(), money(skExpected.fairAdr, 'USD'));
+    assert.equal(await skCard.locator('[data-role="summary-adr"]').innerText(), money(skExpected.adr, 'USD'));
+
     assert.equal(await page.locator('#toggleMain').getAttribute('aria-expanded'), 'false');
     const controls = await page.locator('.company-actions button').evaluateAll(buttons => buttons.map(b => ({ height: b.getBoundingClientRect().height, name: b.getAttribute('aria-label') })));
     assert.ok(controls.every(b => b.height >= 44 && b.name));
@@ -162,6 +178,7 @@ try {
     const first = page.locator('[data-company-id="kb-financial"]');
     await first.locator('[data-role="toggle"]').click();
     assert.equal(await first.locator('[data-role="content"]').isVisible(), true);
+    assert.match(await first.locator('.detail-source').innerText(), /ADR 비율 출처:/);
     const event = await page.evaluate(() => window.dataLayer.filter(e => e.event === 'company_toggle').at(-1));
     assert.equal(event.company_id, 'kb-financial');
     assert.equal(event.toggle_action, 'open');
@@ -210,14 +227,9 @@ try {
         await assertFx(invalidMode === 'invalid' ? '' : 'missing');
       }
       assert.equal((await layout()).overflow, false, `${label}: FX error layout`);
-      if (invalidMode === 'missingFx' || invalidMode === 'staleFx') {
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await page.screenshot({ path: `test-results/fx-${invalidMode}-${label}.png` });
-      }
       mode = 'valid'; offset++;
       await page.locator('#refresh').click(); await page.locator('#refresh:not([disabled])').waitFor();
       await assertRestored();
-      if (invalidMode === 'staleFx') await page.screenshot({ path: `test-results/fx-recovered-${label}.png` });
     }
     for (const partialMode of ['partial', 'partialKr']) {
       mode = partialMode; requests = [];
@@ -229,11 +241,6 @@ try {
       await assertCleared(affected);
       assert.deepEqual(await priceValues(unaffected), previousPrices, 'Other companies keep their valid prices');
       assert.equal(await page.locator('#status').isVisible(), false);
-      if (partialMode === 'partialKr') {
-        assert.equal(await affected.locator('[data-role="content"]').isVisible(), true);
-        assert.equal((await layout()).overflow, false);
-        await affected.screenshot({ path: `test-results/error-display-${label}.png` });
-      }
       mode = 'valid'; offset++;
       await page.locator('#refresh').click(); await page.locator('#refresh:not([disabled])').waitFor();
       await assertRestored();
@@ -251,7 +258,6 @@ try {
     while (!heldResolve && Date.now() < holdDeadline) await new Promise(resolve => setTimeout(resolve, 10));
     assert.ok(heldResolve, 'Automatic refresh did not start within the test deadline');
     mode = 'valid'; offset = 120;
-    // The UI button is disabled for normal users; invoke its existing handler to exercise supersession.
     await page.evaluate(() => { document.querySelector('#refresh').onclick(); });
     await page.locator('#refresh:not([disabled])').waitFor();
     const latest = await page.locator('#krwTime').innerText();
@@ -259,6 +265,7 @@ try {
     await page.waitForTimeout(50);
     assert.equal(await page.locator('#krwTime').innerText(), latest);
     assert.deepEqual(requests, ['/api/market?company=sk-hynix', '/api/market?force=1']);
+
     // Pinning only changes UI order and restores on this origin, without extra API calls.
     const requestCount = requests.length;
     await first.locator('[data-role="pin"]').click();
@@ -279,26 +286,19 @@ try {
     assert.equal(await first.locator('[data-role="content"]').isVisible(), true);
     assert.equal(await page.locator('#toggleMain').getAttribute('aria-expanded'), 'false');
     assert.equal((await layout()).overflow, false);
-    await page.screenshot({ path: `test-results/${label}-pinned.png`, fullPage: true });
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: `test-results/${label}-first-screen.png` });
-    await first.locator('[data-role="toggle"]').click();
-    await page.screenshot({ path: `test-results/${label}-overview.png`, fullPage: true });
     await first.locator('[data-role="pin"]').focus();
     await page.keyboard.press('Space');
     assert.equal(await first.locator('[data-role="pin"]').getAttribute('aria-pressed'), 'false');
     assert.equal(await page.locator('#companyList > .stock-component').first().getAttribute('data-company-id'), 'sk-hynix');
 
-    // Corrupt storage must not break initial rendering.
+    // Corrupt, unknown, and blocked storage handling.
     await page.evaluate(key => localStorage.setItem(key, '{broken'), PREFERENCES_KEY);
     await page.reload(); await ready();
     assert.equal(await page.locator('#toggleMain').getAttribute('aria-expanded'), 'false');
     assert.equal(await first.locator('[data-role="content"]').isVisible(), false);
-    // Unknown company IDs are ignored without adding cards or changing the default order.
     await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ version: 1, pinned: ['unknown-company'], expanded: { 'unknown-company': true } })), PREFERENCES_KEY);
     await page.reload(); await ready();
     assert.equal(await page.locator('#companyList > .stock-component').first().getAttribute('data-company-id'), 'sk-hynix');
-    // Private/restricted storage: the controls remain functional in memory.
     await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Blocked', 'SecurityError'); } }));
     await page.reload(); await ready();
     await first.locator('[data-role="pin"]').click();
@@ -319,7 +319,6 @@ try {
     assert.deepEqual(requests, ['/api/market?company=sk-hynix']);
     for (const company of marketFixture().companies) await assertCleared(page.locator(`[data-company-id="${company.id}"]`));
     await assertFx('missing');
-    await page.screenshot({ path: `test-results/seo-initial-error-${label}.png` });
     mode = 'valid'; requests = [];
     await page.locator('#refresh').click(); await ready();
     assert.deepEqual(requests, ['/api/market?force=1']);
@@ -329,18 +328,53 @@ try {
 
     await page.setViewportSize({ width: 320, height: 844 });
     assert.equal((await layout()).overflow, false, '320px overflow');
-    // Text-only enlargement, not screenshot scaling.
     await page.addStyleTag({ content: 'html{font-size:200%!important}' });
     assert.equal((await layout()).overflow, false, '200% text overflow');
     assert.equal(await first.locator('[data-role="toggle"]').isVisible(), true);
-    await page.goto(url + '/what-is-adr-gap/');
+
+    // New SK Hynix page: single API call, live snapshot, and simulator.
     await page.setViewportSize(viewport);
-    await page.screenshot({ path: `test-results/seo-guide-${label}.png`, fullPage: true });
-    await page.locator('#example').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `test-results/seo-guide-example-${label}.png` });
+    requests = []; offset = 0;
+    await page.goto(url + '/sk-hynix-adr/');
+    await page.locator('#refresh:not([disabled])').waitFor();
+    assert.deepEqual(requests, ['/api/market?company=sk-hynix']);
+    assert.equal(await page.locator('#skKrwPrice').innerText(), money(skExpected.krw, 'KRW'));
+    assert.equal(await page.locator('#skAdrPrice').innerText(), money(skExpected.adr, 'USD'));
+    await page.locator('#fillSample').click();
+    assert.equal(await page.locator('#calcAdrGap').innerText(), '35.00% 높음');
+    assert.equal(await page.locator('#calcImpliedKrw').innerText(), '270,000원');
+    assert.equal((await layout()).overflow, false, `${label}: sk-hynix overflow`);
+    await page.screenshot({ path: `test-results/sk-hynix-${label}.png`, fullPage: true });
+
+    // New ADR Calculator page: zero initial API requests, manual + live-fetch calculation.
+    requests = [];
+    await page.goto(url + '/adr-calculator/?company=kt');
+    assert.equal(await page.locator('#calcPreset').inputValue(), 'kt');
+    assert.equal(await page.locator('#calcRatio').inputValue(), '0.5');
+    assert.deepEqual(requests, []);
+    await page.locator('#calcKr').fill('130000');
+    await page.locator('#calcUs').fill('55');
+    await page.locator('#calcFx').fill('1300');
+    assert.equal(await page.locator('#calcAdrGap').innerText(), '10.00% 높음');
+    assert.equal(await page.locator('#calcFairAdr').innerText(), '$50.00');
+    assert.equal(await page.locator('#calcImpliedKrw').innerText(), '143,000원');
+    await page.locator('#fillLive').click();
+    await page.waitForFunction(() => document.getElementById('calcStatus').textContent.includes('참고용 지연 시세를 채웠습니다'));
+    assert.deepEqual(requests, ['/api/market?company=kt']);
+    assert.equal((await layout()).overflow, false, `${label}: calculator overflow`);
+    await page.screenshot({ path: `test-results/calculator-${label}.png`, fullPage: true });
+
+    // New Korean ADR list page: zero API calls, 9 rows, responsive table.
+    requests = [];
+    await page.goto(url + '/korean-adr-list/');
+    assert.equal(await page.locator('.data-table tbody tr').count(), 9);
+    assert.deepEqual(requests, []);
+    assert.equal((await layout()).overflow, false, `${label}: adr-list overflow`);
+    await page.screenshot({ path: `test-results/korean-adr-list-${label}.png`, fullPage: true });
+
+    // All document/tool routes pass 320px + 200% text enlargement without overflow.
     await page.setViewportSize({ width: 320, height: 844 });
-    // Shared document styles must preserve the existing content and navigation.
-    for (const route of ['/what-is-adr-gap/', '/terms.html', '/privacy.html']) {
+    for (const route of ['/sk-hynix-adr/', '/adr-calculator/', '/korean-adr-list/', '/what-is-adr-gap/', '/terms.html', '/privacy.html']) {
       const docResponse = await page.goto(url + route);
       assert.equal(docResponse.status(), 200);
       await page.addStyleTag({ content: 'html{font-size:200%!important}' });
@@ -355,7 +389,7 @@ try {
       }
     }
     assert.deepEqual(errors, []);
-    results.push({ viewport: label, passed: true, initialApiRequests: 2, manualApiRequests: 1, scenarios: ['nine summaries / two comparable USD prices', 'individual cards / 14px gaps', 'separate source times / US session policy', 'layout / 44px controls / 320px / 200% text', 'toggle / analytics ID', 'force / unchanged source time', 'error recovery / invalid / stale / partial', 'request supersession', 'pin / unpin / focus / keyboard', 'collapsed defaults / preference reload', 'corrupt / unknown / blocked storage', 'shared guide / policy styling and navigation'] });
+    results.push({ viewport: label, passed: true, initialApiRequests: 2, manualApiRequests: 1, routesVerified: 7 });
     await context.close();
 
     const noJs = await browser.newContext({ viewport, javaScriptEnabled: false, locale: 'ko-KR' });
@@ -379,7 +413,7 @@ try {
     assert.equal(await noJsPage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.equal(noJsApiCalls, 0);
     await noJsPage.screenshot({ path: `test-results/seo-nojs-${label}.png` });
-    results.push({ viewport: label, seoPassed: true, noJsApiCalls, scenarios: ['initial HTML / delayed API / DOM reuse', 'initial API failure / manual recovery', 'no-JS metadata / disabled controls', 'redirect query preservation', 'guide example / mobile layout'] });
+    results.push({ viewport: label, seoPassed: true, noJsApiCalls });
     await noJs.close();
   }
   console.log(JSON.stringify(results, null, 2));

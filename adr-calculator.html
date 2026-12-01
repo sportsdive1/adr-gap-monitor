@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="한국 보통주 가격, 미국 ADR 가격, ADR 전환 비율, USD/KRW 환율을 입력해 원화·달러 환산가와 ADR 괴리율을 바로 계산하는 참고용 계산기입니다.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://adrgap.com/adr-calculator/">
+  <link rel="icon" type="image/png" sizes="96x96" href="/assets/favicon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ADR 괴리율 모니터">
+  <meta property="og:title" content="ADR 괴리율 계산기 | 국내 주가·미국 ADR 양방향 환산 | ADRGAP">
+  <meta property="og:description" content="한국 상장 주식과 미국 ADR 가격, 환율, 비율을 입력해 달러·원화 환산가와 괴리율을 즉시 계산해 보세요.">
+  <meta property="og:url" content="https://adrgap.com/adr-calculator/">
+  <meta property="og:image" content="https://adrgap.com/assets/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ADR 괴리율 계산기 — 국내 주가와 미국 ADR 양방향 환산">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://adrgap.com/assets/social-preview.png">
+  <title>ADR 괴리율 계산기 | 국내 주가·미국 ADR 양방향 환산 | ADRGAP</title>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://adrgap.com/adr-calculator/#webpage",
+        "url": "https://adrgap.com/adr-calculator/",
+        "name": "ADR 괴리율 계산기 | 국내 주가·미국 ADR 양방향 환산 | ADRGAP",
+        "description": "한국 보통주 가격, 미국 ADR 가격, ADR 전환 비율, USD/KRW 환율을 입력해 원화·달러 환산가와 ADR 괴리율을 계산합니다.",
+        "inLanguage": "ko-KR",
+        "isPartOf": { "@id": "https://adrgap.com/#website" }
+      },
+      {
+        "@type": "WebApplication",
+        "name": "ADR 괴리율 계산기",
+        "url": "https://adrgap.com/adr-calculator/",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Any",
+        "inLanguage": "ko-KR",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" }
+      }
+    ]
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/styles.css?v=<!-- ASSET_VERSION -->">
+  <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-W3HTBNLT');</script>
+</head>
+<body class="document-page" data-page="calculator">
+  <!-- SITE_NAV -->
+  <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-W3HTBNLT" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+  <main class="page page-wide">
+    <a class="back" href="/" data-track-content="home" data-link-placement="calculator_top_back">← ADR 괴리율 모니터 홈으로 돌아가기</a>
+    <header class="intro">
+      <p class="eyebrow">ADR CONVERSION CALCULATOR</p>
+      <h1>ADR 괴리율 계산기</h1>
+      <p>한국 보통주 가격, 미국 ADR 가격, 원/달러 환율, ADR 전환 비율을 입력하면 <strong>ADR 1주 기준 달러 환산가</strong>와 <strong>국내 보통주 1주 기준 원화 환산가</strong>, 그리고 양방향 괴리율을 바로 계산합니다.</p>
+    </header>
+
+    <noscript><p class="status-message">계산기 자동 산출과 지연 시세 불러오기는 자바스크립트가 필요합니다. 아래 계산 공식으로 직접 계산할 수 있습니다.</p></noscript>
+
+    <section class="card" aria-labelledby="calculatorFormTitle">
+      <div class="calc-head">
+        <div>
+          <h2 id="calculatorFormTitle">값 입력 및 환산 계산</h2>
+          <p class="timestamp">종목을 선택하면 ADR 비율이 자동 적용됩니다. 원하는 가격·환율을 직접 입력하거나 현재 참고용 지연 시세를 불러올 수 있습니다.</p>
+        </div>
+        <div class="calc-buttons">
+          <button type="button" class="btn-secondary" id="fillLive" disabled>현재 지연 시세 불러오기</button>
+          <button type="button" class="btn-ghost" id="fillSample" disabled>예시 값</button>
+          <button type="button" class="btn-ghost" id="clearCalc" disabled>초기화</button>
+        </div>
+      </div>
+
+      <div class="calc-preset-row">
+        <label class="field">
+          <span>종목 프리셋 선택</span>
+          <select id="calcPreset"><!-- CALCULATOR_OPTIONS --></select>
+        </label>
+      </div>
+
+      <div class="calc-grid">
+        <label class="field">
+          <span>국내 보통주 가격 (원)</span>
+          <input id="calcKr" type="text" inputmode="decimal" placeholder="예: 130000" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>미국 ADR 가격 (USD)</span>
+          <input id="calcUs" type="text" inputmode="decimal" placeholder="예: 55.00" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>원/달러 환율 (원/USD)</span>
+          <input id="calcFx" type="text" inputmode="decimal" placeholder="예: 1350.00" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>ADR 1주당 국내 보통주 수</span>
+          <input id="calcRatio" type="text" inputmode="decimal" placeholder="예: 0.1 또는 0.5" autocomplete="off">
+        </label>
+      </div>
+
+      <p id="calcRatioNote" class="timestamp">종목을 선택하면 공식 확인 비율이 적용됩니다.</p>
+      <p id="calcStatus" class="status-message calc-status" hidden aria-live="polite"></p>
+
+      <div class="calc-results" aria-live="polite">
+        <div class="result-box">
+          <span class="result-label">ADR 기준 괴리율 (미국 ADR ÷ 국내 환산가 − 1)</span>
+          <strong class="result-main" id="calcAdrGap">—</strong>
+          <span class="result-sub">국내 환산가 (ADR 1주 USD): <span id="calcFairAdr">—</span> · 차이 <span id="calcUsdDiff">—</span></span>
+        </div>
+        <div class="result-box">
+          <span class="result-label">국내 기준 괴리율 (국내 주가 ÷ ADR 원화 환산가 − 1)</span>
+          <strong class="result-main" id="calcKoreaGap">—</strong>
+          <span class="result-sub">ADR 원화 환산가 (보통주 1주 KRW): <span id="calcImpliedKrw">—</span> · 차이 <span id="calcKrwDiff">—</span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="calcFormulaTitle">
+      <h2 id="calcFormulaTitle">적용되는 계산 공식</h2>
+      <p class="formula">국내 환산가(USD) = 국내 보통주 가격(원) × ADR 1주당 보통주 수 ÷ 환율(원/USD)</p>
+      <p class="formula">ADR 원화 환산가(원) = 미국 ADR 가격(USD) × 환율(원/USD) ÷ ADR 1주당 보통주 수</p>
+      <p class="formula">ADR 기준 괴리율(%) = (미국 ADR 가격 ÷ 국내 환산가 − 1) × 100</p>
+      <p>ADR 기준 괴리율과 국내 기준 괴리율은 나누는 분모가 서로 달라 절댓값이 같지 않습니다. 또한 이 계산은 단순 산술 환산이며 전환 가능 여부, 수수료, 세금, 시장 시차는 포함하지 않습니다.</p>
+    </section>
+
+    <section class="card related-links" aria-labelledby="calcRelatedTitle">
+      <h2 id="calcRelatedTitle">관련 페이지</h2>
+      <div class="resource-grid">
+        <a class="resource-card" href="/" data-track-content="home" data-link-placement="calculator_related"><strong>실시간·지연 ADR 모니터</strong><span>9개 한국 상장사 괴리율을 한 화면에서 바로 비교</span></a>
+        <a class="resource-card" href="/sk-hynix-adr/" data-track-content="sk_hynix_adr" data-link-placement="calculator_related"><strong>SK하이닉스 ADR (SKHY)</strong><span>000660 vs SKHY 10:1 전용 비교와 구조 FAQ</span></a>
+        <a class="resource-card" href="/korean-adr-list/" data-track-content="korean_adr_list" data-link-placement="calculator_related"><strong>한국 ADR 종목·비율 총정리</strong><span>종목별 공식 전환 비율·예탁은행 출처 확인</span></a>
+        <a class="resource-card" href="/what-is-adr-gap/" data-track-content="adr_guide" data-link-placement="calculator_related"><strong>ADR 괴리율 계산 가이드</strong><span>공식 원리, 숫자 예시, 해석 시 유의사항</span></a>
+      </div>
+    </section>
+
+    <!-- SITE_FOOTER -->
+  </main>
+  <script type="application/json" id="companiesData"><!-- COMPANIES_JSON --></script>
+  <script type="module" src="/assets/calculator.js?v=<!-- ASSET_VERSION -->"></script>
+</body>
+</html>

@@ -10,11 +10,13 @@ export function createApp({ document, window, fetchFn = window.fetch.bind(window
   const container = $('companyList');
   const preferences = readPreferences(() => window.localStorage.getItem(PREFERENCES_KEY));
   const cards = new Map([...container.querySelectorAll('.stock-component[data-company-id]')].map(card => [card.dataset.companyId, card]));
+  const renderedValues = new Map();
   let active = null;
   let background = null;
   let generation = 0;
   let interval;
   let displayedFx = null;
+  let currencyView = 'USD';
 
   function status(message = '') {
     $('status').textContent = message;
@@ -68,6 +70,38 @@ export function createApp({ document, window, fetchFn = window.fetch.bind(window
     if (focused && container.contains(focused) && focused !== document.activeElement) focused.focus({ preventScroll: true });
   }
   if (cards.has(MAIN_ID)) for (const [role, id] of Object.entries(mainRoles)) element({ id: MAIN_ID }, role).id = id;
+
+  function renderSummaryPrices(id) {
+    const card = cards.get(id);
+    const values = renderedValues.get(id);
+    const isKrw = currencyView === 'KRW';
+    const ticker = card.dataset.ticker || '';
+    const leftLabel = card.querySelector('[data-role="summary-left-label"]');
+    const rightLabel = card.querySelector('[data-role="summary-right-label"]');
+    const leftBasis = card.querySelector('[data-role="summary-left-basis"]');
+    const rightBasis = card.querySelector('[data-role="us-ticker"]');
+    if (leftLabel) leftLabel.textContent = isKrw ? '국내 본주 · KRW' : '국내 환산가 · USD';
+    if (rightLabel) rightLabel.textContent = isKrw ? 'ADR 환산가 · KRW' : '미국 ADR · USD';
+    if (leftBasis) leftBasis.textContent = isKrw ? '보통주 1주 기준' : 'ADR 1주 기준';
+    if (rightBasis) rightBasis.textContent = isKrw ? `${ticker} 원화 환산` : ticker;
+    if (!values) return;
+    card.querySelector('[data-role="summary-fair-adr"]').textContent = isKrw ? money(values.krw, 'KRW') : money(values.fairAdr, 'USD');
+    card.querySelector('[data-role="summary-adr"]').textContent = isKrw ? money(values.impliedKrw, 'KRW') : money(values.adr, 'USD');
+  }
+
+  function applyCurrencyView(nextCurrency) {
+    currencyView = nextCurrency === 'KRW' ? 'KRW' : 'USD';
+    const isKrw = currencyView === 'KRW';
+    const leftCol = $('colLeftLabel');
+    const rightCol = $('colRightLabel');
+    if (leftCol) leftCol.textContent = isKrw ? '국내 본주 · KRW' : '국내 환산가 · USD';
+    if (rightCol) rightCol.textContent = isKrw ? 'ADR 환산가 · KRW' : '미국 ADR · USD';
+    for (const button of document.querySelectorAll('.currency-btn[data-currency-view]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.currencyView === currencyView));
+    }
+    for (const id of cards.keys()) renderSummaryPrices(id);
+  }
+
   function summaryIssue(company, message) {
     element(company, 'summary').textContent = message;
     cards.get(company.id).dataset.summaryState = 'unavailable';
@@ -80,6 +114,7 @@ export function createApp({ document, window, fetchFn = window.fetch.bind(window
     }
   }
   function issue(company, message) {
+    renderedValues.delete(company.id);
     summaryIssue(company, '비교 불가');
     for (const role of ['summary-fair-adr', 'summary-adr', 'kr-price', 'us-price', 'kr-usd', 'us-krw']) {
       element(company, role).textContent = '—';
@@ -99,10 +134,11 @@ export function createApp({ document, window, fetchFn = window.fetch.bind(window
       issue(company, company.id === MAIN_ID ? MARKET_ERROR : validFx(market.fx) ? QUOTE_ERROR : FX_ERROR);
       return false;
     }
+    renderedValues.set(company.id, values);
     const text = (role, value) => { element(company, role).textContent = value; };
     text('kr-price', money(values.krw, 'KRW')); text('us-price', money(values.adr, 'USD'));
     text('kr-usd', money(values.fairAdr, 'USD')); text('us-krw', money(values.impliedKrw, 'KRW'));
-    text('summary-fair-adr', money(values.fairAdr, 'USD')); text('summary-adr', money(values.adr, 'USD'));
+    renderSummaryPrices(company.id);
     text('kr-time', quoteTime(kr)); text('us-time', quoteTime(us));
     element(company, 'kr-gap').innerHTML = `ADR 원화 환산가보다<br><strong>${Math.abs(values.koreaGap).toFixed(2)}% (${money(values.krwDifference, 'KRW')})</strong> <span class="gap-direction">${values.koreaGap >= 0 ? '높은' : '낮은'}</span> 상태입니다.`;
     element(company, 'us-gap').innerHTML = `${escapeHtml(company.name)} 달러 환산가보다<br><strong>${Math.abs(values.adrGap).toFixed(2)}% (${money(values.usdDifference, 'USD')})</strong> <span class="gap-direction">${values.adrGap >= 0 ? '높은' : '낮은'}</span> 상태입니다.`;
@@ -185,6 +221,10 @@ export function createApp({ document, window, fetchFn = window.fetch.bind(window
     window.dataLayer.push({ event, ...parameters });
   }
   $('refresh').onclick = () => { track('manual_refresh'); return refresh(true); };
+  for (const button of document.querySelectorAll('.currency-btn[data-currency-view]')) {
+    button.disabled = false;
+    button.addEventListener('click', () => applyCurrencyView(button.dataset.currencyView));
+  }
   container.addEventListener('click', event => {
     const button = event.target.closest('button[data-role]');
     if (!button || !container.contains(button)) return;
